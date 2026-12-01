@@ -51,17 +51,27 @@ def build(model_id):
     mid = np.array([bk[keep & (bins == b)].mean() if np.any(keep & (bins == b)) else 0 for b in range(24)])
     is_back = bk >= mid[bins]
     thumb, thumb_bare = sp['thumb'](C), sp['thumb_bare'](C)
+    # Fingers: decide per skeleton group (finger segment), then a face is glove
+    # only if all three corners sit on covered segments. The glove then ends
+    # exactly on a joint ring, giving a straight edge instead of a zigzag.
+    garr = np.array(groups)
+    covered = {}
+    for g in set(groups):
+        gc = V[:len(garr)][garr == g].mean(0, keepdims=True)
+        if sp['thumb'](gc)[0] and sp['along'](gc)[0] > sp['strap_end']:
+            covered[g] = not sp['thumb_bare'](gc)[0]
+        else:
+            covered[g] = sp['along'](gc)[0] <= sp['sleeve_end']
     zones = np.zeros(n, np.uint8)
     lo, hi = sp['across_lo'], sp['across_hi']
     for i in range(n):
         if groups[f[i, 0]] in sp['skip_groups']: continue
         a = al[i]
+        if a < sp['arm_end']: continue                            # bare forearm
+        if a > sp['strap_end'] and not all(covered[groups[v]] for v in f[i]): continue  # bare fingertips
         if thumb[i] and a > sp['strap_end']:
-            if thumb_bare[i]: continue
             zones[i] = BASE if is_back[i] else PALM
             continue
-        if a < sp['arm_end'] or a > sp['sleeve_end']: continue   # bare arm / bare fingertips
-        if a > sp['sleeve_end'] - 12: zones[i] = TRIM; continue   # finger-hole edging
         if a < sp['strap_end']:
             if a > sp['strap_end'] - 10 or a < sp['arm_end'] + 8: zones[i] = TRIM
             elif is_back[i] and (ac[i] - lo) / (hi - lo) > 0.55: zones[i] = CUFF_TAB
