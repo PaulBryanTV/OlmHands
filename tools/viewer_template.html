@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Olm Gloves preview</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; background: #1d1c22; color: #e8e6e3; font: 14px/1.4 system-ui, sans-serif; display: flex; height: 100vh; overflow: hidden; }
+  #view { flex: 1; position: relative; }
+  canvas { display: block; }
+  #panel { width: 270px; padding: 16px; background: #26252c; border-left: 1px solid #3a3942; overflow-y: auto; }
+  h1 { font-size: 17px; font-weight: 600; margin: 0 0 4px; }
+  .sub { color: #a09da8; font-size: 12px; margin-bottom: 14px; }
+  label { display: flex; align-items: center; gap: 8px; margin: 7px 0; }
+  select, button { font: inherit; background: #33323a; color: inherit; border: 1px solid #4a4952; border-radius: 6px; padding: 5px 8px; }
+  button { cursor: pointer; }
+  select { width: 100%; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  input[type=range] { flex: 1; }
+  input[type=color] { width: 34px; height: 24px; border: none; background: none; padding: 0; }
+  h2 { font-size: 13px; font-weight: 600; color: #c9c6cf; margin: 18px 0 6px; text-transform: uppercase; letter-spacing: .04em; }
+  #legend { display: none; font-size: 12px; }
+  #legend span { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 2px; }
+  #hint { position: absolute; left: 12px; bottom: 10px; color: #8c8994; font-size: 12px; }
+  #loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #a09da8; }
+</style>
+</head>
+<body>
+<div id="view"><div id="loading">Loading Olm's claws…</div><div id="hint">Drag to rotate · scroll to zoom · right-drag to pan</div></div>
+<div id="panel">
+  <h1>Olm Gloves preview</h1>
+  <div class="sub">Real claw models and animations from your game cache, using the same glove zones as the plugin.</div>
+  <label>Claw <select id="hand"><option value="left">Left claw (melee hand)</option><option value="right">Right claw (mage hand)</option></select></label>
+  <label>Animation <select id="anim"></select></label>
+  <div class="row"><button id="play">Pause</button><input type="range" id="frame" min="0" max="0" value="0"></div>
+  <div class="row" style="margin-top:6px">Speed <input type="range" id="speed" min="0.1" max="2" step="0.1" value="1"></div>
+  <h2>Show</h2>
+  <label><input type="checkbox" id="gloves" checked> Gloves</label>
+  <label><input type="checkbox" id="camo" checked> Camo pattern</label>
+  <label><input type="checkbox" id="debug"> Debug zones</label>
+  <label><input type="checkbox" id="surround"> Rock / crystal around the claw</label>
+  <div id="legend"></div>
+  <h2>Colours</h2>
+  <label><input type="color" id="c_base" value="#1b1b1d"> Base &amp; strap</label>
+  <label><input type="color" id="c_palm" value="#2a2a2d"> Palm</label>
+  <label><input type="color" id="c_panel" value="#6a6c70"> Camo panels &amp; trim</label>
+  <label><input type="color" id="c_high" value="#9c9da1"> Light panels</label>
+  <label><input type="color" id="c_accent" value="#ededed"> Accents</label>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+const DATA_B64 = "__DATA__";
+const ZONE_NAMES = ['bare', 'back of hand', 'camo panel', 'light panel', 'white accent', 'palm', 'trim / stitching', 'wrist strap', 'strap tab'];
+const DEBUG_RGB = [null, 0x2060ff, 0x20c040, 0xffe020, 0xffffff, 0xe020e0, 0xff8000, 0x00e0e0, 0xff2020];
+
+function b64bytes(s) { const b = atob(s); const u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
+function typed(s, T) { const u = b64bytes(s); return new T(u.buffer, u.byteOffset, u.byteLength / T.BYTES_PER_ELEMENT); }
+async function loadData() {
+  const stream = new Blob([b64bytes(DATA_B64)]).stream().pipeThrough(new DecompressionStream('gzip'));
+  return JSON.parse(await new Response(stream).text());
+}
+function hslToRgb(c) {
+  const h = ((c >> 10) & 63) / 64 + 0.0078125, s = ((c >> 7) & 7) / 8 + 0.0625, l = (c & 127) / 128;
+  const q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q;
+  const f = t => { t = (t + 1) % 1; return t < 1/6 ? p + (q - p) * 6 * t : t < 0.5 ? q : t < 2/3 ? p + (q - p) * (2/3 - t) * 6 : p; };
+  return [f(h + 1/3), f(h), f(h - 1/3)].map(x => Math.pow(x, 0.8));
+}
+function hexRgb(h) { const n = parseInt(h.slice(1), 16); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255].map(x => Math.pow(x, 1)); }
+
+const $ = id => document.getElementById(id);
+const view = $('view');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(devicePixelRatio);
+view.appendChild(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x1d1c22);
+const camera = new THREE.PerspectiveCamera(40, 1, 1, 20000);
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+scene.add(new THREE.AmbientLight(0xffffff, 0.55));
+const sun = new THREE.DirectionalLight(0xffffff, 0.75); sun.position.set(-300, 800, 500); scene.add(sun);
+const fill = new THREE.DirectionalLight(0xffffff, 0.25); fill.position.set(400, -200, -300); scene.add(fill);
+function resize() { const w = view.clientWidth, h = view.clientHeight; renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize();
+
+let D, hand, mesh, geo, positions, colors, animIdx = 0, frameIdx = 0, playing = true, acc = 0;
+
+function buildHand(name) {
+  const h = D[name];
+  if (!h._faces) {
+    h._faces = typed(h.faces, Uint16Array); h._col = typed(h.col, Uint16Array);
+    h._alpha = b64bytes(h.alpha); h._zones = b64bytes(h.zones); h._rest = typed(h.rest, Int16Array);
+    h.anims.forEach(a => a._frames = typed(a.frames, Int16Array));
+  }
+  hand = h;
+  if (mesh) { scene.remove(mesh); geo.dispose(); }
+  const n = h._faces.length / 3;
+  geo = new THREE.BufferGeometry();
+  positions = new Float32Array(n * 9); colors = new Float32Array(n * 9);
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  scene.add(mesh);
+  $('anim').innerHTML = h.anims.map((a, i) => `<option value="${i}">${a.name}</option>`).join('');
+  animIdx = 0; frameIdx = 0;
+  paint(); setFrame(0, true);
+}
+
+function paint() {
+  const h = hand, n = h._faces.length / 3;
+  const gl = $('gloves').checked, camo = $('camo').checked, dbg = $('debug').checked, sur = $('surround').checked;
+  const base = hexRgb($('c_base').value), palm = hexRgb($('c_palm').value), panel = hexRgb($('c_panel').value),
+        high = hexRgb($('c_high').value), acc = hexRgb($('c_accent').value);
+  const pal = [null, base, camo ? panel : base, camo ? high : base, camo ? acc : base, palm, camo ? panel : base, base, acc];
+  for (let f = 0; f < n; f++) {
+    const z = f < h.clawFaces ? h._zones[f] : 0;
+    let rgb;
+    if (f >= h.clawFaces && !sur) rgb = null;
+    else if (gl && z) rgb = dbg ? hexRgb('#' + DEBUG_RGB[z].toString(16).padStart(6, '0')) : pal[z];
+    else rgb = hslToRgb(h._col[f]);
+    for (let k = 0; k < 3; k++) { const o = f * 9 + k * 3; if (rgb) { colors[o] = rgb[0]; colors[o+1] = rgb[1]; colors[o+2] = rgb[2]; } }
+    h._hidden = h._hidden || new Uint8Array(n);
+    h._hidden[f] = (!rgb || h._alpha[f] > 200) ? 1 : 0;
+  }
+  geo.attributes.color.needsUpdate = true;
+  $('legend').style.display = dbg && gl ? 'block' : 'none';
+  $('legend').innerHTML = DEBUG_RGB.map((c, i) => c === null ? '' : `<div><span style="background:#${c.toString(16).padStart(6,'0')}"></span>${ZONE_NAMES[i]}</div>`).join('');
+  setFrame(frameIdx, false);
+}
+
+function setFrame(i, recentre) {
+  const a = hand.anims[animIdx]; frameIdx = i; $('frame').max = a.lengths.length - 1; $('frame').value = i;
+  const v = a._frames.subarray(i * hand.verts * 3, (i + 1) * hand.verts * 3), F = hand._faces, n = F.length / 3;
+  for (let f = 0; f < n; f++) for (let k = 0; k < 3; k++) {
+    const vi = F[f * 3 + k], o = f * 9 + k * 3;
+    if (hand._hidden[f]) { positions[o] = positions[o+1] = positions[o+2] = 0; continue; }
+    positions[o] = v[vi * 3]; positions[o+1] = -v[vi * 3 + 1]; positions[o+2] = -v[vi * 3 + 2];
+  }
+  geo.attributes.position.needsUpdate = true; geo.computeVertexNormals(); geo.computeBoundingSphere();
+  if (recentre) {
+    let mn = [1e9,1e9,1e9], mx = [-1e9,-1e9,-1e9];
+    for (let f = 0; f < hand.clawFaces; f++) { if (hand._hidden[f]) continue; for (let k = 0; k < 3; k++) for (let c = 0; c < 3; c++) { const x = positions[f*9+k*3+c]; if (x < mn[c]) mn[c] = x; if (x > mx[c]) mx[c] = x; } }
+    const c = mn.map((x, j) => (x + mx[j]) / 2), r = Math.max(...mx.map((x, j) => x - mn[j]));
+    controls.target.set(c[0], c[1], c[2]); camera.position.set(c[0] + r * 0.9, c[1] + r * 1.1, c[2] + r * 1.4); controls.update();
+  }
+}
+
+let last = performance.now();
+function tick(t) {
+  const dt = t - last; last = t;
+  if (playing && hand) {
+    const a = hand.anims[animIdx]; acc += dt * +$('speed').value;
+    const len = Math.max(1, a.lengths[frameIdx]) * 20;
+    if (acc >= len) { acc -= len; setFrame((frameIdx + 1) % a.lengths.length, false); }
+  }
+  controls.update(); renderer.render(scene, camera); requestAnimationFrame(tick);
+}
+
+$('hand').onchange = e => buildHand(e.target.value);
+$('anim').onchange = e => { animIdx = +e.target.value; acc = 0; setFrame(0, true); };
+$('play').onclick = () => { playing = !playing; $('play').textContent = playing ? 'Pause' : 'Play'; };
+$('frame').oninput = e => { playing = false; $('play').textContent = 'Play'; setFrame(+e.target.value, false); };
+['gloves','camo','debug','surround','c_base','c_palm','c_panel','c_high','c_accent'].forEach(id => $(id).oninput = paint);
+
+loadData().then(d => { D = d; $('loading').remove(); buildHand('left'); requestAnimationFrame(tick); })
+  .catch(e => { $('loading').textContent = 'Could not load: ' + e; });
+</script>
+</body>
+</html>

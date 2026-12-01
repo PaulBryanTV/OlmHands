@@ -5,20 +5,11 @@ import net.runelite.client.config.Config;
 import net.runelite.client.config.ConfigGroup;
 import net.runelite.client.config.ConfigItem;
 import net.runelite.client.config.ConfigSection;
-import net.runelite.client.config.Range;
-import net.runelite.client.config.Units;
 
 @ConfigGroup(OlmGlovesConfig.GROUP)
 public interface OlmGlovesConfig extends Config
 {
 	String GROUP = "olmgloves";
-
-	enum Direction
-	{
-		AUTO,
-		NORMAL,
-		FLIPPED
-	}
 
 	@ConfigSection(
 		name = "Colours",
@@ -28,11 +19,11 @@ public interface OlmGlovesConfig extends Config
 	String coloursSection = "colours";
 
 	@ConfigSection(
-		name = "Fit",
-		description = "How the glove sits on the claw",
+		name = "Debug",
+		description = "Tools for checking the glove layout",
 		position = 1
 	)
-	String fitSection = "fit";
+	String debugSection = "debug";
 
 	@ConfigItem(
 		keyName = "baseColor",
@@ -106,64 +97,12 @@ public interface OlmGlovesConfig extends Config
 		return true;
 	}
 
-	@Range(min = 0, max = 60)
-	@Units(Units.PERCENT)
-	@ConfigItem(
-		keyName = "fingertipExposure",
-		name = "Bare fingertips",
-		description = "How much of the claw's length is left uncovered at the fingertip end (fingerless gloves)",
-		section = fitSection,
-		position = 0
-	)
-	default int fingertipExposure()
-	{
-		return 28;
-	}
-
-	@Range(min = 0, max = 40)
-	@Units(Units.PERCENT)
-	@ConfigItem(
-		keyName = "cuffLength",
-		name = "Wrist strap",
-		description = "Length of the wrist strap at the arm end",
-		section = fitSection,
-		position = 1
-	)
-	default int cuffLength()
-	{
-		return 14;
-	}
-
-	@ConfigItem(
-		keyName = "direction",
-		name = "Fingertip end",
-		description = "Which end of the claw is the fingertips. Try FLIPPED if the strap ends up on the fingers",
-		section = fitSection,
-		position = 2
-	)
-	default Direction direction()
-	{
-		return Direction.AUTO;
-	}
-
-	@ConfigItem(
-		keyName = "flipBackAndPalm",
-		name = "Swap back/palm",
-		description = "Tick if the camo pattern ends up on the underside of the claw",
-		section = fitSection,
-		position = 3
-	)
-	default boolean flipBackAndPalm()
-	{
-		return false;
-	}
-
 	@ConfigItem(
 		keyName = "debugZones",
 		name = "Debug zones",
-		description = "Paint each glove zone a loud colour, to help tune the fit settings",
-		section = fitSection,
-		position = 4
+		description = "Paint each glove zone a loud colour, to check how the glove sits on the claw",
+		section = debugSection,
+		position = 0
 	)
 	default boolean debugZones()
 	{

@@ -4,13 +4,19 @@ A RuneLite plugin that puts black/grey camo fingerless gym gloves on the Great O
 
 ## How it works
 
-The plugin doesn't attach a separate glove model, because a separate model can't bend with Olm's fingers. Instead it **recolours the claw model's own faces**:
+The claws you see in the fight are scenery objects. The claw NPCs are invisible hitboxes. Each claw object is two models merged together: the claw, then the rock or crystal around it.
 
-1. When a claw spawns, the plugin loads the claw's rest-pose model from the game cache. It measures the claw (wrist → fingertips, across the knuckles, palm → back) and assigns each face a glove zone: strap, back, camo panel, white accent, palm, trim, or bare fingertip.
-2. It paints those faces with the glove colours. The lighting the game baked into the model is kept, so the glove is still shaded.
-3. Animation only moves vertices and never renumbers faces, so the glove stays on through clenching, slams, crystal/flame/lightning tells and the death animation.
+The plugin doesn't attach a separate glove model, because a separate model can't bend with Olm's fingers. Instead it **recolours the claw model's own faces** using a fixed glove layout:
 
-The original colours are restored when you turn the plugin off or change a setting.
+1. The layout (`ClawZones.java`) was generated offline from the game cache using each claw's skeleton: forearm, wrist, palm, knuckles and finger joints. It assigns every face of the claw a zone: wrist strap, strap tab, back of hand, camo panel, white accent, palm, trim, or bare (fingertips, forearm, and the spell-effect rings on the left claw).
+2. When a claw object is in the scene, the plugin paints those faces in the glove colours. The lighting the game baked into the model is kept, so the glove is still shaded.
+3. Animation only moves vertices and never renumbers faces, so the glove stays on through clenching, casting, rising and dying.
+
+The original colours are restored when you turn the plugin off or change a setting. If a game update changes the claw models, the face counts stop matching. The plugin then logs a warning and leaves the claws alone instead of painting them wrong.
+
+## Previewing without playing
+
+`tools/` contains the scripts that read the claw models and animations from an OSRS cache and build `olm-gloves-preview.html`, a 3D viewer that plays the real animations with the gloves on. You can get a cache from https://archive.openrs2.org/caches.
 
 ## Running it (development client)
 
@@ -21,33 +27,14 @@ The original colours are restored when you turn the plugin off or change a setti
 
 To use it in the normal RuneLite client, submit it to the Plugin Hub (https://github.com/runelite/plugin-hub).
 
-## First-time tuning
+## Settings
 
-The plugin guesses which end of the claw is the fingertips and which side is the back of the hand. If something looks off, turn on **Debug zones**. Each zone then gets a loud colour:
-
-| Colour  | Zone                          |
-|---------|-------------------------------|
-| cyan    | wrist strap                   |
-| red     | strap tab                     |
-| blue    | back of hand                  |
-| green   | grey camo panels              |
-| yellow  | light camo panels             |
-| white   | logo / slashes                |
-| magenta | palm                          |
-| orange  | trim (finger holes, stitching)|
-| unchanged | bare fingertips             |
-
-Then adjust these settings:
-
-- **Fingertip end**: set to FLIPPED if the strap ends up on the fingers.
-- **Swap back/palm**: tick this if the camo is underneath.
-- **Bare fingertips** / **Wrist strap**: change how far the glove reaches.
-
-All the colours can be changed in the **Colours** section.
+- **Colours**: base, palm, camo panels, light panels and accents. The defaults match black/grey camo gym gloves.
+- **Camo pattern**: turn off for a plain glove.
+- **Debug zones**: paints each zone a loud colour, to check how the glove sits.
 
 ## Notes
 
-- During the few frames when the claws rise or sink between phases, the game shows them as scenery objects instead of NPCs, so they appear briefly without gloves.
 - This only edits colours, which the standard and GPU renderers read every frame. HD plugins that keep their own model cache (e.g. 117 HD) might not pick up the change.
 
 BSD-2-Clause licensed (see LICENSE).
