@@ -11,12 +11,12 @@ H = json.load(open('/home/claude/olmdata/hands.json'))
 SPEC = {
   32526: dict(hand='left', along=lambda v: -v[:, 2], across=lambda v: v[:, 0], back=lambda v: -v[:, 1],
               skip_groups={0, 1, 2, 3, 4},            # spell-effect rings and disc
-              arm_end=40, strap_end=100, knuckles=255, sleeve_end=318,
+              arm_end=20, strap_end=100, knuckles=255, sleeve_end=318,
               across_lo=0, across_hi=175,             # x range of the palm (thumb side is -x)
               thumb=lambda v: v[:, 0] < -15, thumb_bare=lambda v: v[:, 0] < -82),
   32516: dict(hand='right', along=lambda v: -v[:, 1], across=lambda v: -v[:, 0], back=lambda v: v[:, 2],
               skip_groups=set(),
-              arm_end=-25, strap_end=40, knuckles=200, sleeve_end=262,
+              arm_end=-40, strap_end=40, knuckles=200, sleeve_end=262,
               across_lo=-125, across_hi=50,
               thumb=lambda v: v[:, 0] > 118, thumb_bare=lambda v: v[:, 0] > 205),
 }
