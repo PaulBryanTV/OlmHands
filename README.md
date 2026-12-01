@@ -1,6 +1,6 @@
 # Olm Gloves
 
-A RuneLite plugin that puts black/grey camo fingerless gym gloves on the Great Olm's claws in the Chambers of Xeric. Visual only: nothing is sent to the server, and only the person running the plugin sees the gloves.
+A RuneLite plugin that puts black fingerless gloves on the Great Olm's claws in the Chambers of Xeric. Visual only: nothing is sent to the server, and only the person running the plugin sees the gloves.
 
 ## How it works
 
@@ -8,8 +8,8 @@ The claws you see in the fight are scenery objects. The claw NPCs are invisible 
 
 The plugin doesn't attach a separate glove model, because a separate model can't bend with Olm's fingers. Instead it **recolours the claw model's own faces** using a fixed glove layout:
 
-1. The layout (`ClawZones.java`) was generated offline from the game cache using each claw's skeleton: forearm, wrist, palm, knuckles and finger joints. It assigns every face of the claw a zone: wrist strap, strap tab, back of hand, camo panel, white accent, palm, trim, or bare (fingertips, forearm, and the spell-effect rings on the left claw).
-2. When a claw object is in the scene, the plugin paints those faces in the glove colours. The lighting the game baked into the model is kept, so the glove is still shaded.
+1. The layout (`ClawZones.java`) was generated offline from the game cache using each claw's skeleton: forearm, wrist, palm, knuckles and finger joints. It marks every face of the claw as glove (wrist, palm, back of hand, base of the fingers) or bare (fingertips, nails, forearm, and the spell-effect rings on the left claw).
+2. When a claw object is in the scene, the plugin paints the glove faces in the glove colour. The lighting the game baked into the model is kept, so the glove is still shaded.
 3. Animation only moves vertices and never renumbers faces, so the glove stays on through clenching, casting, rising and dying.
 
 The original colours are restored when you turn the plugin off or change a setting. If a game update changes the claw models, the face counts stop matching. The plugin then logs a warning and leaves the claws alone instead of painting them wrong.
@@ -29,9 +29,7 @@ To use it in the normal RuneLite client, submit it to the Plugin Hub (https://gi
 
 ## Settings
 
-- **Colours**: base, palm, camo panels, light panels and accents. The defaults match black/grey camo gym gloves.
-- **Camo pattern**: turn off for a plain glove.
-- **Debug zones**: paints each zone a loud colour, to check how the glove sits.
+- **Glove colour**: black by default.
 
 ## Notes
 

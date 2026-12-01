@@ -27,7 +27,7 @@ import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
 
 /**
- * Puts fingerless gym gloves on the Great Olm's claws.
+ * Puts black fingerless gloves on the Great Olm's claws.
  *
  * The claws you see are scenery objects (the claw NPCs are invisible
  * hitboxes). This recolours the claw model's own faces rather than adding a
@@ -39,7 +39,7 @@ import net.runelite.client.plugins.PluginDescriptor;
 @Slf4j
 @PluginDescriptor(
 	name = "Olm Gloves",
-	description = "Puts fingerless gym gloves on the Great Olm's claws (visual only)",
+	description = "Puts black fingerless gloves on the Great Olm's claws (visual only)",
 	tags = {"cox", "raids", "olm", "cosmetic", "recolor", "gloves"}
 )
 public class OlmGlovesPlugin extends Plugin
@@ -50,19 +50,6 @@ public class OlmGlovesPlugin extends Plugin
 		ObjectID.OLM_HAND_RIGHT_SPAWNING, ClawZones.RIGHT,
 		ObjectID.OLM_HAND_RIGHT, ClawZones.RIGHT
 	);
-
-	// Loud colours for the "Debug zones" option, indexed by GloveZone
-	private static final int[] DEBUG_RGB = {
-		0,        // BARE (unused)
-		0x2060FF, // BASE: blue
-		0x20C040, // PANEL: green
-		0xFFE020, // HIGHLIGHT: yellow
-		0xFFFFFF, // ACCENT: white
-		0xE020E0, // PALM: magenta
-		0xFF8000, // TRIM: orange
-		0x00E0E0, // CUFF: cyan
-		0xFF2020, // CUFF_TAB: red
-	};
 
 	@Inject
 	private Client client;
@@ -84,7 +71,8 @@ public class OlmGlovesPlugin extends Plugin
 	 */
 	private final Map<int[], Original> painted = new WeakHashMap<>();
 
-	private short[] zoneHsl;
+	private short gloveHsl;
+	private boolean ready;
 	private boolean warnedMismatch;
 
 	private static final class Original
@@ -122,7 +110,8 @@ public class OlmGlovesPlugin extends Plugin
 	{
 		clientThread.invoke(() ->
 		{
-			zoneHsl = buildPalette();
+			gloveHsl = hsl(config.gloveColor());
+			ready = true;
 			scanScene();
 		});
 	}
@@ -134,6 +123,7 @@ public class OlmGlovesPlugin extends Plugin
 		{
 			restoreAll();
 			claws.clear();
+			ready = false;
 		});
 	}
 
@@ -159,14 +149,14 @@ public class OlmGlovesPlugin extends Plugin
 		clientThread.invoke(() ->
 		{
 			restoreAll();
-			zoneHsl = buildPalette();
+			gloveHsl = hsl(config.gloveColor());
 		});
 	}
 
 	@Subscribe
 	public void onClientTick(ClientTick event)
 	{
-		if (claws.isEmpty() || zoneHsl == null)
+		if (claws.isEmpty() || !ready)
 		{
 			return;
 		}
@@ -263,19 +253,16 @@ public class OlmGlovesPlugin extends Plugin
 
 	private void applyColours(ClawZones zones, int[] c1, int[] c2, int[] c3)
 	{
+		int hs = gloveHsl & 0xFF80; // hue + saturation bits
+		int tl = gloveHsl & 0x7F;   // glove lightness
 		for (int f = 0; f < zones.clawFaces; f++)
 		{
-			int zone = zones.zones[f];
-			if (zone == GloveZone.BARE || c3[f] == -2) // -2 = hidden face
+			if (zones.zones[f] == 0 || c3[f] == -2) // bare, or a hidden face
 			{
 				continue;
 			}
 
-			short target = zoneHsl[zone];
-			int hs = target & 0xFF80; // hue + saturation bits
-			int tl = target & 0x7F;   // target lightness
 			int baseL = Math.max(1, zones.baseLightness[f]);
-
 			c1[f] = hs | shade(c1[f], baseL, tl);
 			if (c3[f] != -1) // -1 = flat shaded, only colour 1 is used
 			{
@@ -304,30 +291,6 @@ public class OlmGlovesPlugin extends Plugin
 			e.getValue().restore(e.getKey());
 		}
 		painted.clear();
-	}
-
-	private short[] buildPalette()
-	{
-		short[] p = new short[GloveZone.COUNT];
-		if (config.debugZones())
-		{
-			for (int z = 1; z < p.length; z++)
-			{
-				p[z] = JagexColor.rgbToHSL(DEBUG_RGB[z], 1.0);
-			}
-			return p;
-		}
-		boolean camo = config.camoPattern();
-		short base = hsl(config.baseColor());
-		p[GloveZone.BASE] = base;
-		p[GloveZone.CUFF] = base;
-		p[GloveZone.PALM] = hsl(config.palmColor());
-		p[GloveZone.PANEL] = camo ? hsl(config.panelColor()) : base;
-		p[GloveZone.TRIM] = camo ? hsl(config.panelColor()) : base;
-		p[GloveZone.HIGHLIGHT] = camo ? hsl(config.highlightColor()) : base;
-		p[GloveZone.ACCENT] = camo ? hsl(config.accentColor()) : base;
-		p[GloveZone.CUFF_TAB] = hsl(config.accentColor());
-		return p;
 	}
 
 	private static short hsl(Color c)

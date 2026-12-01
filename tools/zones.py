@@ -1,5 +1,5 @@
 """Offline glove-zone generator for the two Olm claw models.
-Writes one zone byte per claw face. Zone ids match GloveLayout in the plugin."""
+Writes one byte per claw face: 1 = covered by the glove, 0 = bare."""
 import json, numpy as np
 KEEP, BASE, PANEL, HIGHLIGHT, ACCENT, PALM, TRIM, CUFF, CUFF_TAB = range(9)
 H = json.load(open('/home/claude/olmdata/hands.json'))
@@ -75,6 +75,6 @@ def build(model_id):
 if __name__ == '__main__':
     out = {}
     for mid in SPEC:
-        z = build(mid); out[mid] = z.tolist()
+        z = build(mid); out[mid] = (z > 0).astype(int).tolist()   # 1 = glove, 0 = bare
         print(mid, 'faces', len(z), 'counts', np.bincount(z, minlength=9).tolist())
     json.dump(out, open('/home/claude/olmdata/zones.json', 'w'))
